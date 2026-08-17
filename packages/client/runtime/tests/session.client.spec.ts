@@ -409,11 +409,29 @@ describe('paging', () => {
     }
   })
 
-  it('drops a discontinuous older page fail-soft (window unchanged, hasMore cleared)', async () => {
+  it('prepends a gapped older page (chunk elision gaps are expected)', async () => {
     const { api, session } = makeSession()
     api.onHistory = payload => payload.beforeSeq === undefined
       ? histResponse(plainTurn(10, 1, '新', '页'), true)
-      : histResponse(plainTurn(0, 0, '断', '层'), true) // tail seq 5, but baseSeq is 10 → hole
+      : histResponse(plainTurn(0, 0, '断', '层'), true) // tail seq 5 < baseSeq 10: older despite the gap
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await session.open()
+      await session.loadOlder()
+      const snapshot = session.getSnapshot()
+      expect(snapshot.nodes.map(node => node.seq)).toEqual([1, 3, 11, 13])
+      expect(snapshot.hasMore).toBe(true)
+      expect(errorSpy).not.toHaveBeenCalled()
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('drops an older page that is not actually older fail-soft (window unchanged, hasMore cleared)', async () => {
+    const { api, session } = makeSession()
+    api.onHistory = payload => payload.beforeSeq === undefined
+      ? histResponse(plainTurn(10, 1, '新', '页'), true)
+      : histResponse(plainTurn(10, 1, '新', '页'), false) // tail seq 15 >= baseSeq 10: not older
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       await session.open()

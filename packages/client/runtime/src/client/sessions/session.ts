@@ -388,7 +388,10 @@ export class Session implements SessionFace {
         return
       }
       const tail = older[older.length - 1]
-      if (tail === undefined || tail.event.seq + 1 !== this.baseSeq) {
+      // The host omits assistant/chunk deltas from history pages, so the page
+      // tail is no longer seq-adjacent to the window head; reject only pages
+      // that are not actually older.
+      if (tail === undefined || tail.event.seq >= this.baseSeq) {
         // Continuity assertion: on violation drop the page fail-soft rather than render an out-of-order stream.
         console.error(`[web-runtime] history page discontinuous: tail seq ${tail?.event.seq} vs baseSeq ${this.baseSeq}`)
         this.hasMore = false

@@ -809,7 +809,12 @@ function historyPage(
   maxMessages: number | undefined,
   scope?: ScopeKey,
 ): { events: HistoryEntry[]; hasMore: boolean } {
-  const page = paginate(events, beforeSeq, maxMessages ?? DEFAULT_MAX_MESSAGES)
+  // assistant/chunk deltas are streaming-only: assistant/message events carry
+  // the full content, so replaying the chunk run of one page to a viewer is
+  // pure payload (a 50-message page of a heavy session holds ~26k chunks).
+  // Omitting them leaves seq gaps the client tolerates (loadOlder only rejects
+  // pages that are not actually older).
+  const page = paginate(events.filter(event => event.type !== 'assistant/chunk'), beforeSeq, maxMessages ?? DEFAULT_MAX_MESSAGES)
   return {
     events: page.events.map((event) => {
       const view = viewFor(ctx, event, callId => backscanArgs(page.events, callId), scope)
